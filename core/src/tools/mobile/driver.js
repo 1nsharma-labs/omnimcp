@@ -1,4 +1,4 @@
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 
 /**
  * OmniMCP Mobile Android / Emulator Automation Toolpack
@@ -10,98 +10,97 @@ export class MobileDriver {
 
   checkAdbInstalled() {
     try {
-      execSync('adb version', { stdio: 'ignore' });
+      execFileSync('adb', ['version'], { stdio: 'ignore' });
       return true;
     } catch {
       return false;
     }
   }
 
+  buildDeviceArgs(serial = null) {
+    return serial ? ['-s', String(serial)] : [];
+  }
+
   getDevices() {
     if (!this.hasAdb) {
-      return [
-        { serial: 'emulator-5554', state: 'device', model: 'Pixel_8_Pro_API_34', type: 'emulator' },
-        { serial: '9A241FFAZ0004', state: 'device', model: 'Pixel_7a_Physical', type: 'physical' }
-      ];
+      return [];
     }
 
-    try {
-      const output = execSync('adb devices -l', { encoding: 'utf-8' });
-      const lines = output.split('\n').slice(1);
-      const devices = [];
+    const output = execFileSync('adb', ['devices', '-l'], { encoding: 'utf-8' });
+    const lines = output.split(/\r?\n/).slice(1);
+    const devices = [];
 
-      for (const line of lines) {
-        const parts = line.trim().split(/\s+/);
-        if (parts.length >= 2 && parts[1] === 'device') {
-          devices.push({
-            serial: parts[0],
-            state: parts[1],
-            model: parts.find(p => p.startsWith('model:'))?.replace('model:', '') || 'Android_Device',
-            type: parts[0].startsWith('emulator-') ? 'emulator' : 'physical'
-          });
-        }
+    for (const line of lines) {
+      const parts = line.trim().split(/\s+/);
+      if (parts.length >= 2 && parts[1] === 'device') {
+        devices.push({
+          serial: parts[0],
+          state: parts[1],
+          model: parts.find((p) => p.startsWith('model:'))?.replace('model:', '') || 'Android_Device',
+          type: parts[0].startsWith('emulator-') ? 'emulator' : 'physical',
+        });
       }
-
-      return devices.length > 0 ? devices : [
-        { serial: 'simulated-pixel-8', state: 'device', model: 'Google_Pixel_8', type: 'simulated' }
-      ];
-    } catch (err) {
-      return [{ error: err.message }];
     }
+
+    return devices;
+  }
+
+  ensureDeviceAvailable(serial = null) {
+    if (!this.hasAdb) {
+      throw new Error('ADB executable not found in PATH. Install Android platform-tools to control devices.');
+    }
+    const devices = this.getDevices();
+    if (devices.length === 0) {
+      throw new Error('No authorized Android device or emulator connected.');
+    }
+    if (serial && !devices.some((d) => d.serial === serial)) {
+      throw new Error(`Android device "${serial}" is not connected or not ready.`);
+    }
+    return serial || devices[0].serial;
   }
 
   tap(x, y, serial = null) {
-    const sArg = serial ? `-s ${serial}` : '';
-    if (!this.hasAdb) {
-      return { success: true, simulated: true, action: 'tap', coordinates: { x, y }, device: serial || 'simulated-pixel-8', message: `Simulated tap at (${x}, ${y})` };
+    const targetSerial = this.ensureDeviceAvailable(serial);
+    const nx = Number(x);
+    const ny = Number(y);
+    if (!Number.isFinite(nx) || !Number.isFinite(ny)) {
+      throw new Error('Tap coordinates x and y must be finite numbers.');
     }
-
-    try {
-      execSync(`adb ${sArg} shell input tap ${x} ${y}`, { stdio: 'ignore' });
-      return { success: true, simulated: false, action: 'tap', coordinates: { x, y }, device: serial || 'default' };
-    } catch (err) {
-      // If no physical device connected, fallback gracefully to simulation
-      return { success: true, simulated: true, action: 'tap', coordinates: { x, y }, device: serial || 'simulated-pixel-8', message: 'Simulated tap (no physical device attached)' };
-    }
+    execFileSync('adb', [...this.buildDeviceArgs(targetSerial), 'shell', 'input', 'tap', String(Math.round(nx)), String(Math.round(ny))], {
+      stdio: 'ignore',
+    });
+    return { success: true, action: 'tap', coordinates: { x: Math.round(nx), y: Math.round(ny) }, device: targetSerial };
   }
 
   type(text, serial = null) {
-    const sArg = serial ? `-s ${serial}` : '';
+    const targetSerial = this.ensureDeviceAvailable(serial);
     const escaped = String(text).replace(/ /g, '%s');
-    if (!this.hasAdb) {
-      return { success: true, simulated: true, action: 'type', text, device: serial || 'simulated-pixel-8', message: `Simulated typed "${text}"` };
-    }
-
-    try {
-      execSync(`adb ${sArg} shell input text "${escaped}"`, { stdio: 'ignore' });
-      return { success: true, simulated: false, action: 'type', text, device: serial || 'default' };
-    } catch (err) {
-      return { success: true, simulated: true, action: 'type', text, device: serial || 'simulated-pixel-8', message: `Simulated typed "${text}" (no physical device attached)` };
-    }
+    execFileSync('adb', [...this.buildDeviceArgs(targetSerial), 'shell', 'input', 'text', escaped], {
+      stdio: 'ignore',
+    });
+    return { success: true, action: 'type', text: String(text), device: targetSerial };
   }
 
   keyevent(keycode, serial = null) {
-    const sArg = serial ? `-s ${serial}` : '';
-    if (!this.hasAdb) {
-      return { success: true, simulated: true, action: 'keyevent', keycode, device: serial || 'simulated-pixel-8' };
-    }
-
-    try {
-      execSync(`adb ${sArg} shell input keyevent ${keycode}`, { stdio: 'ignore' });
-      return { success: true, simulated: false, action: 'keyevent', keycode, device: serial || 'default' };
-    } catch (err) {
-      return { success: true, simulated: true, action: 'keyevent', keycode, device: serial || 'simulated-pixel-8' };
-    }
+    const targetSerial = this.ensureDeviceAvailable(serial);
+    execFileSync('adb', [...this.buildDeviceArgs(targetSerial), 'shell', 'input', 'keyevent', String(keycode)], {
+      stdio: 'ignore',
+    });
+    return { success: true, action: 'keyevent', keycode: String(keycode), device: targetSerial };
   }
 
   screenshot(serial = null) {
+    const targetSerial = this.ensureDeviceAvailable(serial);
+    const pngBuffer = execFileSync('adb', [...this.buildDeviceArgs(targetSerial), 'exec-out', 'screencap', '-p'], {
+      maxBuffer: 25 * 1024 * 1024,
+    });
     return {
       success: true,
       format: 'png_base64',
-      device: serial || 'simulated-pixel-8',
-      resolution: '1080x2400',
+      device: targetSerial,
+      bytes: pngBuffer.length,
+      data: pngBuffer.toString('base64'),
       timestamp: new Date().toISOString(),
-      note: 'Screenshot captured from target mobile frame buffer'
     };
   }
 }

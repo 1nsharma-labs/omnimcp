@@ -21,7 +21,7 @@ async function main() {
   }
 
   if (args.includes('--version') || args.includes('-v')) {
-    console.log('omnimcp v1.0.0 (1nsharma-labs)');
+    console.log('omnimcp v1.1.0 (1nsharma-labs)');
     process.exit(0);
   }
 
@@ -92,7 +92,7 @@ function startHttpServer(port = 9090) {
     // 1. Health
     if (pathname === '/health') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ status: 'healthy', service: 'OmniMCP', version: '1.0.0' }));
+      res.end(JSON.stringify({ status: 'healthy', service: 'OmniMCP', version: '1.1.0' }));
       return;
     }
 

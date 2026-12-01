@@ -1,6 +1,6 @@
 {
   "name": "@1nsharma-labs/omnimcp",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "The Universal MCP (Model Context Protocol) Hub & Autonomous Agent Workspace for Desktop, Mobile & CLI",
   "main": "core/src/server/cli.js",
   "bin": {
@@ -11,6 +11,8 @@
     "start": "node core/src/server/cli.js serve",
     "stdio": "node core/src/server/cli.js stdio",
     "serve": "node core/src/server/cli.js serve",
+    "build": "node -e \"import('./core/src/mcp/protocol.js').then(() => console.log('Build & ESM check OK'))\"",
+    "lint": "node -e \"import('node:fs').then(async fs => { const { execFileSync } = await import('node:child_process'); const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(d + '/' + e.name) : e.name.endsWith('.js') ? [d + '/' + e.name] : []); for (const f of ['core', 'ee', 'test'].flatMap(walk)) execFileSync(process.execPath, ['--check', f], { stdio: 'inherit' }); })\"",
     "test": "node test/test_omnimcp.js"
   },
   "keywords": [
@@ -22,16 +24,15 @@
     "mobile-automation",
     "desktop-automation",
     "workspace-intelligence",
-    "devops",
     "open-source"
   ],
   "author": "1nsharma-labs",
-  "license": "Apache-2.0",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "https://github.com/1nsharma-labs/omnimcp.git"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=22.0.0"
   }
 }
